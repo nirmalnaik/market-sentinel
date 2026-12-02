@@ -3,7 +3,7 @@ export interface ChatMessage {
   content: string;
 }
 
-export interface ChatRequest { messages: ChatMessage[] }
+export interface ChatRequest { messages: ChatMessage[]; format?: Record<string, unknown> }
 
 export interface InferenceMetrics {
   inputTokens: number | null;
@@ -16,7 +16,7 @@ export interface InferenceMetrics {
 
 export interface ChatResponse {
   model: string;
-  message: ChatMessage;
+  message: ChatMessage & { thinking?: string };
   metrics: InferenceMetrics;
 }
 
@@ -67,6 +67,23 @@ function count(value: unknown): value is number {
   return typeof value === 'number' && Number.isSafeInteger(value) && value >= 0;
 }
 
+// Some thinking-only templates prefill <think>, so only its closing tag
+// appears on the wire. Never infer a boundary from the expected answer.
+function separateThinking(content: string, thinking: unknown): ChatResponse['message'] | null {
+  if (thinking !== undefined && typeof thinking !== 'string') return null;
+  if (!content.includes('<think>') && !content.includes('</think>')) {
+    return { role: 'assistant', content, ...(thinking !== undefined ? { thinking } : {}) };
+  }
+  if (thinking) return null; // Two competing reasoning sources are ambiguous.
+  const parts = content.split('</think>');
+  if (parts.length !== 2) return null;
+  let reasoning = parts[0]!;
+  const final = parts[1]!;
+  if (reasoning.trimStart().startsWith('<think>')) reasoning = reasoning.trimStart().slice(7);
+  if (reasoning.includes('<think>') || final.includes('<think>')) return null;
+  return { role: 'assistant', content: final, thinking: reasoning };
+}
+
 export class OllamaClient {
   private readonly config: OllamaConfig;
 
@@ -97,6 +114,7 @@ export class OllamaClient {
           model: this.config.model,
           messages: request.messages.map(({ role, content }) => ({ role, content })),
           stream: false, think: false,
+          ...(request.format ? { format: request.format } : {}),
           options: { num_ctx: this.config.contextWindow, temperature: this.config.temperature },
         }),
       });
@@ -113,12 +131,14 @@ export class OllamaClient {
           !count(body.prompt_eval_count) || !count(body.eval_count) || !count(body.eval_duration)) {
         throw fail('INVALID_RESPONSE');
       }
+      const message = separateThinking(body.message.content, body.message.thinking);
+      if (!message) throw fail('INVALID_RESPONSE');
       metrics.inputTokens = body.prompt_eval_count;
       metrics.outputTokens = body.eval_count;
       metrics.estimatedContextUtilization = (body.prompt_eval_count + body.eval_count) / this.config.contextWindow;
       metrics.tokensPerSecond = body.eval_duration > 0 ? body.eval_count / (body.eval_duration / 1e9) : null;
       metrics.success = true;
-      return { model: body.model, message: { role: 'assistant', content: body.message.content }, metrics };
+      return { model: body.model, message, metrics };
     } catch (error) {
       if (controller.signal.aborted) throw fail('TIMEOUT');
       if (error instanceof OllamaError) throw error;

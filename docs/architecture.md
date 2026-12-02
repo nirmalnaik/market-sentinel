@@ -1,10 +1,20 @@
 # Architecture
 
+## Phase 2: structured output and intent extraction
+
+The transport accepts an optional native `format` JSON Schema; text requests remain unchanged. `structured-output.ts` converts a Zod schema to JSON Schema, calls the transport, parses final content with JSON.parse, and validates it with Zod. Invalid JSON or schema violations permit one corrective retry, with no invalid model content echoed into the prompt. Exhaustion throws an error retaining both attempt records. Transport errors stop immediately and retain their metrics. Transport success is distinct from JSON/schema success.
+
+The financial extractor owns the intent schema and instructions; the reusable structured layer has no financial knowledge. All four fields are required, extra keys rejected, ticker strings constrained, and periods restricted to positive integers or null. No dependency beyond Zod was introduced. This avoids duplicating the runtime schema and wire schema. Prompt-only JSON and handwritten validation were alternatives, but provide weaker format control or require duplicated rules.
+
+Evaluation rates for parsing and validation use all attempts as denominator (including transport failures). Intent and exact symbol-set accuracy use all scenarios, counting failures as incorrect. Average scenario latency sums both attempts. Token totals include known usage across every attempt and separately report unknown usage. Complete accuracy additionally checks periods and clarification. Fixed scenarios provide repeatability, not a representative production benchmark.
+
 Market Sentinel will begin as a modular monolith. Components will remain separated by responsibility while running locally in a single application.
 
 The planned modules cover LLM integration, agents, MCP communication, tools, services, guardrails, scheduling, and persistent storage.
 
 ## Ollama client
+
+Response reasoning is exposed separately as optional `message.thinking` and is never printed by the smoke test. Native structured thinking is preserved. For the observed template-prefilled response, one explicit `</think>` boundary separates the reasoning prefix from the final suffix; an optional leading `<think>` is supported. No expected-answer matching or text rewriting is performed. Ambiguous, nested, or unfinished delimiters fail validation. Token metrics still count the entire model generation.
 
 The client isolates local model transport and validation from future agent logic. No new dependencies are needed: Node.js fetch sends POST `/api/chat`, with `stream: false`, `think: false`, and configured `num_ctx` and temperature. Reference: https://docs.ollama.com/api/chat.
 

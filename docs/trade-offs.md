@@ -1,5 +1,17 @@
 # Trade-offs
 
+## Structured extraction limitations
+
+Local evaluation on 2026-12-02: 12 scenarios, 12 attempts, JSON parsing 100%, schema validation 100%, intent accuracy 100%, exact symbol-set accuracy 83.3%, complete-record accuracy 50%. Average scenario latency was 1356.76 ms (including cold-start overhead); usage was 2752 input and 446 output tokens, with no unknown usage. The model omitted TSLA in a research request and AAPL in a trade request, and failed clarification flags for missing or vague inputs. The evaluation correctly exited nonzero. No test expectations were relaxed. These results are a baseline, not a readiness claim; downstream code must not treat extraction as authorization or verified financial information.
+
+JSON Schema and Zod constrain shape, not factual correctness. Instructions forbid invented symbols or periods, but semantic accuracy still depends on the model; no ticker directory or financial data source is consulted. Company-name resolution is intentionally deferred. Evaluation includes missing information to expose hallucination risk. One retry bounds cost but can double latency and does not guarantee success. Explicit weeks convert to days; vague periods require clarification. More extensive semantic checks, international symbol conventions, adversarial evaluation sets, and bounded concurrent evaluation are possible future improvements. No automatic tool execution follows extracted intent.
+
+## Local thinking compatibility investigation
+
+On 2026-12-01, both CLI and server reported Ollama 0.40.19. `/api/show` identified the local `qwen3:4b` as Qwen3-4B-Thinking-2507, with thinking values `[true]` and a template that unconditionally prefills `<think>`. A direct POST with top-level `think: false` reproduced the client failure: reasoning and `</think>` were in `message.content`, with no `message.thinking`. This is a local model/template and server parsing compatibility issue, not a misplaced request option. The tag name alone does not guarantee a non-thinking model.
+
+The client retains `think: false` and separates explicit reasoning delimiters as a compatibility fallback. It does not disable the model's reasoning computation. Literal think tags in ordinary answers can be misinterpreted; ambiguous boundaries are rejected, and unmarked reasoning cannot safely be identified. A compatible non-thinking model/template would remove this fallback's need; no installed models or server versions were changed. The smoke evaluation remains exact equality after whitespace trimming.
+
 - A modular monolith keeps local setup and operation simple while preserving clear module boundaries.
 - Ollama and SQLite avoid paid APIs and cloud infrastructure, at the cost of depending on local compute and storage.
 - Agent orchestration frameworks are intentionally deferred to keep the initial design lightweight and explicit.

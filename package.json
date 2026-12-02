@@ -9,6 +9,7 @@
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "test:watch": "vitest",
+    "eval:structured": "node --env-file-if-exists=.env --import tsx src/agents/eval-structured.ts",
     "smoke:llm": "node --env-file-if-exists=.env --import tsx src/llm/smoke-test.ts"
   },
   "keywords": [],
@@ -23,5 +24,8 @@
     "tsx": "^4.23.15",
     "typescript": "^7.0.2",
     "vitest": "^5.1.2"
+  },
+  "dependencies": {
+    "zod": "^4.6.7"
   }
 }

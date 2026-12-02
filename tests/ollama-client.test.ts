@@ -3,6 +3,36 @@ import { OllamaClient, OllamaError, readOllamaConfig } from '../src/llm/ollama-c
 
 const request = { messages: [{ role: 'user' as const, content: 'MOCK prompt' }] };
 const body = { model: 'qwen3:4b', done: true, message: { role: 'assistant', content: 'MOCK answer' }, prompt_eval_count: 100, eval_count: 20, eval_duration: 2e9 };
+
+test.each([
+  { content: 'MARKET_SENTINEL_OK', thinking: 'MOCK reasoning' },
+  { content: 'MOCK reasoning</think>MARKET_SENTINEL_OK' },
+  { content: '<think>MOCK reasoning</think>MARKET_SENTINEL_OK' },
+])('keeps structured or template-prefilled reasoning separate', async (message) => {
+  vi.stubGlobal('fetch', vi.fn().mockResolvedValue(Response.json({ ...body, message: { role: 'assistant', ...message } })));
+  const result = await new OllamaClient().chat(request);
+  expect(result.message.content).toBe('MARKET_SENTINEL_OK');
+  expect(result.message.thinking).toBe('MOCK reasoning');
+  expect(result.metrics.outputTokens).toBe(20);
+});
+
+test.each([
+  { content: '<think>unfinished' },
+  { content: 'a</think>b</think>c' },
+  { content: 'a</think><think>b' },
+  { content: 'a</think>b', thinking: 'conflicting' },
+  { content: 'answer', thinking: 123 },
+])('rejects malformed or ambiguous reasoning boundaries', async (message) => {
+  vi.stubGlobal('fetch', vi.fn().mockResolvedValue(Response.json({ ...body, message: { role: 'assistant', ...message } })));
+  await expect(new OllamaClient().chat(request)).rejects.toMatchObject({ code: 'INVALID_RESPONSE' });
+});
+
+test('does not extract an expected string from an incorrect final answer', async () => {
+  vi.stubGlobal('fetch', vi.fn().mockResolvedValue(Response.json({ ...body, message: { role: 'assistant', content: 'MOCK reasoning</think>Extra MARKET_SENTINEL_OK text' } })));
+  const result = await new OllamaClient().chat(request);
+  expect(result.message.content).toBe('Extra MARKET_SENTINEL_OK text');
+  expect(result.message.content.trim() === 'MARKET_SENTINEL_OK').toBe(false);
+});
 afterEach(() => { vi.unstubAllGlobals(); vi.useRealTimers(); });
 
 test('sends native chat options and computes metrics from mocked counters', async () => {

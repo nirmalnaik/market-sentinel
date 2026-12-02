@@ -28,7 +28,15 @@ Use Node.js 24 or newer (verified locally with Node.js 26.13.1). Run `npm ci` to
 
 The main entry point remains a no-op. The independent Ollama client is available in `src/llm/ollama-client.ts`.
 
+## Structured intent evaluation
+
+Run `npm run eval:structured` with local Ollama available. Twelve fixed scenarios exercise classification, explicit tickers, periods, ambiguity, unsupported requests, and missing information. Output includes each result and every attempt's metrics, then aggregate rates and token totals. Any scenario mismatch exits nonzero. Unit tests remain offline: `npm test`.
+
+`extractFinancialIntent` returns validated data plus attempt metrics. It never fetches prices or executes trades. Company names without explicit tickers require clarification. No period defaults are guessed.
+
 ## Ollama smoke test
+
+Responses expose reasoning separately in optional `message.thinking`; the smoke test prints only final content. The installed thinking-only Qwen3 variant may still reason despite `think: false`; see `docs/trade-offs.md` for the diagnosed template compatibility limitation.
 
 Start local Ollama with `qwen3:4b` available (use `ollama pull qwen3:4b` if needed), then run `npm run smoke:llm`. It displays a fixed, non-sensitive prompt's response and metrics, and evaluates exact instruction following. A failure exits nonzero. This is a live, opt-in AI evaluation; `npm test` uses mocked HTTP and requires no model.
 
