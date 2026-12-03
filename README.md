@@ -1,43 +1,102 @@
 # Market Sentinel
 
-Market Sentinel is a local-first AI stock research and monitoring agent.
+**Local-first agentic AI for autonomous stock research and market monitoring.**
 
-This repository currently contains only the initial project structure and configuration. Application logic will be added in a later phase.
+Market Sentinel explores how financial research can be automated through an LLM that selects tools, retrieves financial evidence and produces grounded answers — without relying on paid inference APIs or cloud hosting.
 
-## Planned stack
+`TypeScript` · `Node.js` · `Ollama` · `Qwen3` · `MCP` · `Zod` · `SQLite` · `React` · `Vitest`
 
-- Node.js and TypeScript
-- Ollama with `qwen3:4b`
-- Model Context Protocol (MCP)
-- SQLite
-- Vitest
+## Objective
 
-## Local configuration
+Build a reliable, observable financial research agent that can answer natural-language questions about stocks, company profiles and market news, and periodically monitor a watchlist for relevant developments. The emphasis is on **agent architecture, context engineering and reliable tool execution**, not stock prediction or automated trading.
 
-Copy `.env.example` to `.env` when local development begins. Ollama is expected to be available at `http://localhost:11434`.
+Example requests:
 
-## Development
+- Compare AAPL and MSFT using their stock prices and company profiles.
+- Research NVDA and summarize relevant market developments.
+- Monitor a watchlist and surface significant changes with supporting sources.
 
-Use Node.js 24 or newer (verified locally with Node.js 26.13.1). Run `npm ci` to install the locked development dependencies.
+## System architecture
 
-- `npm run dev`: watch and execute the TypeScript entry point, loading `.env` if present.
-- `npm run build`: compile application source into `dist/`.
-- `npm run typecheck`: check source and tests without emitting files.
-- `npm test`: run tests once.
-- `npm run test:watch`: run tests in watch mode.
+[![Market Sentinel system architecture](docs/market-sentinel-architecture.svg)](docs/market-sentinel-architecture.svg)
 
-The main entry point remains a no-op. The independent Ollama client is available in `src/llm/ollama-client.ts`.
+[Full-resolution architecture](docs/market-sentinel-architecture.svg) · [Architecture decisions](docs/architecture.md) · [Engineering trade-offs](docs/trade-offs.md)
 
-## Structured intent evaluation
+The end-state design uses a modular Node.js runtime, local LLM inference and a separate MCP tool layer. The model chooses actions; the application validates and executes them. Financial data and calculations stay outside the model.
 
-Run `npm run eval:structured` with local Ollama available. Twelve fixed scenarios exercise classification, explicit tickers, periods, ambiguity, unsupported requests, and missing information. Output includes each result and every attempt's metrics, then aggregate rates and token totals. Any scenario mismatch exits nonzero. Unit tests remain offline: `npm test`.
+## Engineering highlights
 
-`extractFinancialIntent` returns validated data plus attempt metrics. It never fetches prices or executes trades. Company names without explicit tickers require clarification. No period defaults are guessed.
+| Component | Design |
+| --- | --- |
+| Local inference | Qwen3 4B served by Ollama over HTTP, with configurable model, context size and timeouts. |
+| Structured output | JSON Schema-constrained generation, Zod validation and a bounded corrective retry. |
+| Agentic execution | Dynamic tool selection, conversation state and a decide–execute–observe loop with explicit termination conditions. |
+| MCP integration | Financial tool discovery and invocation through a local MCP client/server boundary, independent of the LLM transport. |
+| Financial data | Read-only adapters for prices, company information, filings and news, with source and freshness metadata. |
+| Monitoring and memory | Local scheduling, watchlist persistence, cached results and execution history using SQLite. |
+| Reliability | Tool allowlisting, argument validation, context budgeting, iteration limits and controlled failure handling. |
+| Observability | Execution traces, token usage, inference throughput, latency and live-model evaluations. |
 
-## Ollama smoke test
+The dashboard, scheduling, persistence, MCP and live financial data describe the end-state design. The published code is being synchronized with the locally tested implementation; see the evaluation baseline below for demonstrated results.
 
-Responses expose reasoning separately in optional `message.thinking`; the smoke test prints only final content. The installed thinking-only Qwen3 variant may still reason despite `think: false`; see `docs/trade-offs.md` for the diagnosed template compatibility limitation.
+## How it works
 
-Start local Ollama with `qwen3:4b` available (use `ollama pull qwen3:4b` if needed), then run `npm run smoke:llm`. It displays a fixed, non-sensitive prompt's response and metrics, and evaluates exact instruction following. A failure exits nonzero. This is a live, opt-in AI evaluation; `npm test` uses mocked HTTP and requires no model.
+1. Accept a research request or a scheduled watchlist trigger.
+2. Provide relevant tool schemas and context to the local LLM.
+3. Validate the model's requested action and execute an allowlisted financial tool.
+4. Return tool results to the model and repeat within a bounded execution budget.
+5. Produce a research response with supporting evidence, or report an explicit failure when sufficient evidence is unavailable.
 
-Copy `.env.example` to `.env` to override `OLLAMA_BASE_URL`, `OLLAMA_MODEL`, `LLM_CONTEXT_WINDOW` (4096), `LLM_TEMPERATURE` (0.2), or `LLM_TIMEOUT_MS` (120000). Rename any older `OLLAMA_CONTEXT_WINDOW` setting to `LLM_CONTEXT_WINDOW`. The client reads the environment when constructed; the CLI loads `.env` through Node.js.
+No LangChain or LangGraph is required for the core agent loop. The orchestration is implemented at the application layer to make its control flow and trade-offs inspectable.
+
+## Evaluation & observability
+
+Initial local evaluation baseline (reported development runs, using mock financial data):
+
+| Evaluation | Passed |
+| --- | ---: |
+| Structured intent extraction | 12 / 12 |
+| Native tool calling | 13 / 13 |
+| Bounded agentic loop | 10 / 12 |
+
+The agent-loop baseline exposed two premature context-exhaustion failures during multi-tool requests. These are useful regression cases for refining context estimation and distinguishing cumulative token consumption from per-request context usage. These fixed scenarios are not a production accuracy benchmark.
+
+The local inference smoke test measured approximately **61 generated tokens/sec** on an NVIDIA RTX 4050 (6 GB VRAM), with a configured 4,096-token context window. Performance varies with prompt length, model configuration and hardware.
+
+## Run locally
+
+Prerequisites: Node.js 24+, [Ollama](https://ollama.com/) and Git. A supported GPU is helpful but not required.
+
+```bash
+git clone https://github.com/nirmalnaik/market-sentinel.git
+cd market-sentinel
+npm ci
+ollama pull qwen3:4b
+```
+
+Ensure Ollama is running at `http://localhost:11434` (run `ollama serve` if the service is not already active).
+
+```bash
+npm run smoke:llm
+npm run eval:structured
+npm test
+npm run typecheck
+```
+
+Copy `.env.example` to `.env` to customize the model, endpoint, context budget, temperature and timeout. The commands above are supported by the published baseline; see `package.json` for additional commands as subsequent modules are synchronized.
+
+## Design decisions
+
+- **Local-first:** no paid inference API; model and application state stay on the workstation by design.
+- **Modular monolith:** simpler local development while keeping model transport, agent orchestration, tools and persistence independently testable.
+- **Bounded autonomy:** the LLM proposes actions, but deterministic application code controls permissions, execution and budgets.
+- **Evidence over speculation:** missing or stale financial data must be surfaced, not replaced with invented values.
+
+## Documentation
+
+- [System architecture](docs/architecture.md) — components, interfaces and design decisions.
+- [Trade-offs and limitations](docs/trade-offs.md) — reliability, local hardware constraints and scaling considerations.
+
+---
+
+Market Sentinel is an independent engineering project for financial research and education. It is read-only by design, does not execute trades and is not an investment advisory system.
