@@ -1,5 +1,17 @@
 # Architecture
 
+## Context-budget correction
+
+The bounded agent uses `src/llm/context-budget.ts` to track exact request-prefix snapshots and measured Ollama prompt tokens. Only appended history uses conservative byte estimates; changed prefixes invalidate the measurement. Optional prior Qwen reasoning is removed from loop history while required assistant/tool messages remain. Cumulative consumption is separate from current occupancy. The context remains 4096 with 1024 output tokens reserved. See `06-context-engineering.md`.
+
+## Phase 4: bounded agent
+
+`agent-loop.ts` owns per-execution history and bounded repeated tool selection, reusing the client and registry. The client accepts an external abort signal and an output-token cap. Each run returns explicit termination and redacted iteration telemetry. Context is checked before each request; financial content is deterministically rendered from tool evidence. Earlier structured-output and two-stage APIs remain available. See `09-agentic-loop.md` for lifecycle, decisions, limitations and verification provenance.
+
+## Phase 3: bounded native tool flow
+
+`src/tools/registry.ts` holds three deterministic mock handlers and their shared strict symbol schema. `src/agents/tool-flow.ts` coordinates one selection request, sequential validated execution, and at most one final-answer request. `src/llm/ollama-client.ts` carries native tools and preserves assistant tool-call/thinking fields and tool-role messages. Structured output remains independent and optional. See `08-tool-calling.md` for lifecycle, security boundaries, evaluation and scaling considerations.
+
 ## Phase 2: structured output and intent extraction
 
 The transport accepts an optional native `format` JSON Schema; text requests remain unchanged. `structured-output.ts` converts a Zod schema to JSON Schema, calls the transport, parses final content with JSON.parse, and validates it with Zod. Invalid JSON or schema violations permit one corrective retry, with no invalid model content echoed into the prompt. Exhaustion throws an error retaining both attempt records. Transport errors stop immediately and retain their metrics. Transport success is distinct from JSON/schema success.

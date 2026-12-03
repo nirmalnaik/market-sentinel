@@ -1,9 +1,15 @@
 export interface ChatMessage {
-  role: 'system' | 'user' | 'assistant';
+  role: 'system' | 'user' | 'assistant' | 'tool';
   content: string;
+  thinking?: string;
+  tool_calls?: ToolCall[];
+  tool_name?: string;
 }
 
-export interface ChatRequest { messages: ChatMessage[]; format?: Record<string, unknown> }
+export interface ToolCall { function: { name: string; arguments: Record<string, unknown>; index?: number }; type?: string }
+export interface ToolDefinition { type: 'function'; function: { name: string; description: string; parameters: Record<string, unknown> } }
+
+export interface ChatRequest { messages: ChatMessage[]; format?: Record<string, unknown>; tools?: ToolDefinition[]; signal?: AbortSignal; maxOutputTokens?: number }
 
 export interface InferenceMetrics {
   inputTokens: number | null;
@@ -102,20 +108,22 @@ export class OllamaClient {
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), this.config.timeoutMs);
     try {
+      if (request?.maxOutputTokens !== undefined && (!Number.isSafeInteger(request.maxOutputTokens) || request.maxOutputTokens <= 0 || request.maxOutputTokens >= this.config.contextWindow)) throw fail('INVALID_REQUEST');
       if (!request || !Array.isArray(request.messages) || request.messages.length === 0 ||
-          !request.messages.every(m => record(m) && ['system', 'user', 'assistant'].includes(String(m.role)) && typeof m.content === 'string')) {
+          !request.messages.every(m => record(m) && ['system', 'user', 'assistant', 'tool'].includes(String(m.role)) && typeof m.content === 'string')) {
         throw fail('INVALID_REQUEST');
       }
       const response = await fetch(new URL('/api/chat', this.config.baseUrl), {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        signal: controller.signal,
+        signal: request.signal ? AbortSignal.any([controller.signal, request.signal]) : controller.signal,
         body: JSON.stringify({
           model: this.config.model,
-          messages: request.messages.map(({ role, content }) => ({ role, content })),
+          messages: request.messages.map(({ role, content, thinking, tool_calls, tool_name }) => ({ role, content, thinking, tool_calls, tool_name })),
+          ...(request.tools ? { tools: request.tools } : {}),
           stream: false, think: false,
           ...(request.format ? { format: request.format } : {}),
-          options: { num_ctx: this.config.contextWindow, temperature: this.config.temperature },
+          options: { num_ctx: this.config.contextWindow, temperature: this.config.temperature, ...(request.maxOutputTokens !== undefined ? { num_predict: request.maxOutputTokens } : {}) },
         }),
       });
       if (!response.ok) {
@@ -131,8 +139,17 @@ export class OllamaClient {
           !count(body.prompt_eval_count) || !count(body.eval_count) || !count(body.eval_duration)) {
         throw fail('INVALID_RESPONSE');
       }
+      metrics.inputTokens = body.prompt_eval_count;
+      metrics.outputTokens = body.eval_count;
+      if (request.maxOutputTokens !== undefined && (body.done_reason === 'length' || body.eval_count >= request.maxOutputTokens)) throw fail('INVALID_RESPONSE');
       const message = separateThinking(body.message.content, body.message.thinking);
       if (!message) throw fail('INVALID_RESPONSE');
+      if (body.message.tool_calls !== undefined) {
+        const calls = body.message.tool_calls;
+        if (!Array.isArray(calls) || !calls.every(c => record(c) && record(c.function) &&
+          typeof c.function.name === 'string' && c.function.name.length > 0 && record(c.function.arguments) && !Array.isArray(c.function.arguments))) throw fail('INVALID_RESPONSE');
+        message.tool_calls = calls as ToolCall[];
+      }
       metrics.inputTokens = body.prompt_eval_count;
       metrics.outputTokens = body.eval_count;
       metrics.estimatedContextUtilization = (body.prompt_eval_count + body.eval_count) / this.config.contextWindow;
@@ -140,7 +157,7 @@ export class OllamaClient {
       metrics.success = true;
       return { model: body.model, message, metrics };
     } catch (error) {
-      if (controller.signal.aborted) throw fail('TIMEOUT');
+      if (controller.signal.aborted || request.signal?.aborted) throw fail('TIMEOUT');
       if (error instanceof OllamaError) throw error;
       throw fail('UNAVAILABLE');
     } finally {

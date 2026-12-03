@@ -1,5 +1,17 @@
 # Trade-offs
 
+## Measured-prefix context budgeting
+
+The byte fallback remains deliberately conservative for cold starts and changed histories. Reusing measured prompt tokens avoids charging known English/JSON at one token per byte on every turn. The estimator still is not an exact tokenizer and newly added large results can be rejected conservatively. Omitting optional Qwen reasoning reduces history size but may change model decisions; the general client continues preserving it. Output-cap, deadline, repetition and evidence-grounding protections are unchanged. Actual rerun results and remaining model failures are recorded in `06-context-engineering.md`.
+
+## Bounded autonomy
+
+Phase 4 favors conservative context stops over silent truncation and deterministic financial evidence over unchecked model synthesis. This reduces completion rates and prose flexibility, especially with the installed thinking-only model and 4096-token context. Time bounds cancel HTTP but cannot preempt synchronous JavaScript; only constant-time mock handlers are registered. See `09-agentic-loop.md` for alternatives, failure cases and actual evaluation results.
+
+## Native tool calling
+
+The bounded two-request flow avoids autonomous execution and allows multiple initial read-only calls. Registry validation enforces supported symbols even if the model does not. Model refusal and clarification quality are evaluated separately from execution safety. Final-answer factual checks are partial, not a proof of grounding. All financial tool data is synthetic and explicitly marked mock. See `08-tool-calling.md` for detailed limitations and measured results.
+
 ## Structured extraction limitations
 
 Local evaluation on 2026-12-02: 12 scenarios, 12 attempts, JSON parsing 100%, schema validation 100%, intent accuracy 100%, exact symbol-set accuracy 83.3%, complete-record accuracy 50%. Average scenario latency was 1356.76 ms (including cold-start overhead); usage was 2752 input and 446 output tokens, with no unknown usage. The model omitted TSLA in a research request and AAPL in a trade request, and failed clarification flags for missing or vague inputs. The evaluation correctly exited nonzero. No test expectations were relaxed. These results are a baseline, not a readiness claim; downstream code must not treat extraction as authorization or verified financial information.

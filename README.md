@@ -1,5 +1,15 @@
 # Market Sentinel
 
+## Bounded agent evaluation
+
+Context budgeting uses measured Ollama prompt counts for retained history and conservative estimates for new messages. See `docs/06-context-engineering.md` for the failure investigation and comparison metrics.
+
+Run `npm run eval:agent` for 12 live local-model scenarios. `src/agents/agent-loop.ts` provides bounded multi-turn execution with configurable iteration, tool, time and context limits. See `.env.example` and `docs/09-agentic-loop.md`. Financial answers are rendered from deterministic mock evidence; the script reports actual guardrail stops and exits nonzero for unmet scenarios.
+
+## Native tool evaluation
+
+Run `npm run eval:tools` with local Ollama available. Thirteen scenarios cover prices, profiles, news, multiple calls, unsupported symbols, missing symbols and unauthorized actions. The script prints tool traces, LLM usage, final answers and aggregate checks, exiting nonzero for failures. All tool data is deterministic MOCK data. See `docs/08-tool-calling.md` for the bounded execution lifecycle and limitations.
+
 Market Sentinel is a local-first AI stock research and monitoring agent.
 
 This repository currently contains only the initial project structure and configuration. Application logic will be added in a later phase.
