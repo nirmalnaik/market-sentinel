@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import type { ToolDefinition } from '../llm/ollama-client.js';
 
-const argsSchema = z.strictObject({ symbol: z.enum(['AAPL', 'MSFT', 'NVDA']) });
+export const argsSchema = z.strictObject({ symbol: z.enum(['AAPL', 'MSFT', 'NVDA']) });
 const fixtures = {
   AAPL: { price: 101.25, company: 'Apple Mock Corporation', headline: 'MOCK AAPL research update' },
   MSFT: { price: 202.50, company: 'Microsoft Mock Corporation', headline: 'MOCK MSFT research update' },
@@ -10,7 +10,7 @@ const fixtures = {
 type Args = z.infer<typeof argsSchema>;
 export interface ToolExecution {
   name: string; arguments: Args | null; latencyMs: number;
-  status: 'success' | 'unknown_tool' | 'invalid_arguments' | 'handler_error';
+  status: 'success' | 'unknown_tool' | 'invalid_arguments' | 'handler_error' | 'connection_error' | 'timeout' | 'invalid_result';
   result: Record<string, unknown>;
 }
 export class ToolRegistry {

@@ -1,5 +1,9 @@
 # Architecture
 
+## Phase 5: MCP provider boundary
+
+The bounded loop consumes `ToolProvider`, implemented directly by the native registry and by `McpFinancialProvider`. The MCP server reuses financial handlers and Zod schemas over stdio. Discovery and results cross a validation boundary; approved tool definitions remain identical to native definitions. Context budgeting, tool budgets, deadline propagation and grounded output remain in the host. See `10-mcp-integration.md`.
+
 ## Context-budget correction
 
 The bounded agent uses `src/llm/context-budget.ts` to track exact request-prefix snapshots and measured Ollama prompt tokens. Only appended history uses conservative byte estimates; changed prefixes invalidate the measurement. Optional prior Qwen reasoning is removed from loop history while required assistant/tool messages remain. Cumulative consumption is separate from current occupancy. The context remains 4096 with 1024 output tokens reserved. See `06-context-engineering.md`.

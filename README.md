@@ -1,5 +1,9 @@
 # Market Sentinel
 
+## MCP evaluation
+
+Run `npm run eval:mcp` to launch the financial stdio MCP server, validate discovery, and run the existing 12 agent scenarios through MCP. `npm run eval:agent` continues using native execution. Both keep the same limits and assertions. `npm run build` also builds the server; `node dist/mcp/server/main.js` is its standalone stdio entry point (stdout is protocol-only). See `docs/10-mcp-integration.md` for architecture, SDK version, boundaries and measured results.
+
 ## Bounded agent evaluation
 
 Context budgeting uses measured Ollama prompt counts for retained history and conservative estimates for new messages. See `docs/06-context-engineering.md` for the failure investigation and comparison metrics.

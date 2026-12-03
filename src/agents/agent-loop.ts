@@ -4,6 +4,7 @@ import { OllamaClient, OllamaError, readOllamaConfig } from '../llm/ollama-clien
 import type { ChatRequest, ChatResponse, ChatMessage, InferenceMetrics } from '../llm/ollama-client.js';
 import { createFinancialTools } from '../tools/registry.js';
 import type { ToolExecution } from '../tools/registry.js';
+import type { ToolProvider } from '../tools/provider.js';
 
 export interface AgentLimits { maxIterations: number; maxTools: number; timeoutMs: number; warningThreshold: number; contextWindow: number; outputReserve: number }
 export function readAgentLimits(env: NodeJS.ProcessEnv = process.env): AgentLimits {
@@ -22,10 +23,10 @@ function canonical(value: unknown): string {
   return JSON.stringify(value) ?? 'null';
 }
 
-export async function runAgent(text: string, options: { limits?: AgentLimits; client?: { chat(request: ChatRequest): Promise<ChatResponse> }; registry?: ReturnType<typeof createFinancialTools> } = {}) {
+export async function runAgent(text: string, options: { limits?: AgentLimits; client?: { chat(request: ChatRequest): Promise<ChatResponse> }; registry?: ToolProvider; provider?: ToolProvider } = {}) {
   const limits = options.limits ?? readAgentLimits(); validateLimits(limits);
   const client = options.client ?? new OllamaClient({ ...readOllamaConfig(), contextWindow: limits.contextWindow });
-  const registry = options.registry ?? createFinancialTools();
+  const registry = options.provider ?? options.registry ?? createFinancialTools();
   const executionId = randomUUID(), started = performance.now();
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), limits.timeoutMs);
@@ -83,7 +84,7 @@ export async function runAgent(text: string, options: { limits?: AgentLimits; cl
         for (const call of calls) {
           if (expired()) { terminationReason = 'deadline'; break; }
           seen.add(canonical({ name: call.function.name, arguments: call.function.arguments }));
-          const result = registry.execute(call.function.name, call.function.arguments);
+          const result = await registry.execute(call.function.name, call.function.arguments, controller.signal);
           tools.push(result); iteration.tools.push(result);
           messages.push({ role: 'tool', tool_name: call.function.name, content: JSON.stringify(result.result) });
         }

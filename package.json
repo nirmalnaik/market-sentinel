@@ -9,6 +9,7 @@
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "test:watch": "vitest",
+    "eval:mcp": "node --env-file-if-exists=.env --import tsx src/agents/eval-agent.ts --mcp",
     "eval:agent": "node --env-file-if-exists=.env --import tsx src/agents/eval-agent.ts",
     "eval:tools": "node --env-file-if-exists=.env --import tsx src/agents/eval-tools.ts",
     "eval:structured": "node --env-file-if-exists=.env --import tsx src/agents/eval-structured.ts",
@@ -28,6 +29,7 @@
     "vitest": "^5.1.2"
   },
   "dependencies": {
+    "@modelcontextprotocol/sdk": "^1.32.2",
     "zod": "^4.6.7"
   }
 }

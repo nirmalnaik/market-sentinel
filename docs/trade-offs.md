@@ -1,5 +1,9 @@
 # Trade-offs
 
+## MCP transport
+
+Stdio decouples the host and financial tools at the cost of process startup, protocol validation and round-trip overhead. Fixed allowlisting favors safety and evaluation parity over arbitrary dynamic extensions. No native fallback is permitted. The official v1 SDK 1.32.2 was chosen after installed API verification; upstream split v2 is an eventual migration consideration. See `10-mcp-integration.md` for measured results and failure semantics.
+
 ## Measured-prefix context budgeting
 
 The byte fallback remains deliberately conservative for cold starts and changed histories. Reusing measured prompt tokens avoids charging known English/JSON at one token per byte on every turn. The estimator still is not an exact tokenizer and newly added large results can be rejected conservatively. Omitting optional Qwen reasoning reduces history size but may change model decisions; the general client continues preserving it. Output-cap, deadline, repetition and evidence-grounding protections are unchanged. Actual rerun results and remaining model failures are recorded in `06-context-engineering.md`.
