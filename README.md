@@ -1,116 +1,89 @@
 # Market Sentinel
 
-## MCP evaluation
+**An autonomous financial research and market intelligence agent.**
 
-Run `npm run eval:mcp` to launch the financial stdio MCP server, validate discovery, and run the existing 12 agent scenarios through MCP. `npm run eval:agent` continues using native execution. Both keep the same limits and assertions. `npm run build` also builds the server; `node dist/mcp/server/main.js` is its standalone stdio entry point (stdout is protocol-only). See `docs/10-mcp-integration.md` for architecture, SDK version, boundaries and measured results.
+Market Sentinel combines bounded agentic AI, MCP financial tools, persistent research history and automated market monitoring in a TypeScript application with a React dashboard. It runs with local Ollama inference and supports deterministic mock data or read-only Finnhub/SEC retrieval. It never executes trades.
 
-## Bounded agent evaluation
-
-Context budgeting uses measured Ollama prompt counts for retained history and conservative estimates for new messages. See `docs/06-context-engineering.md` for the failure investigation and comparison metrics.
-
-Run `npm run eval:agent` for 12 live local-model scenarios. `src/agents/agent-loop.ts` provides bounded multi-turn execution with configurable iteration, tool, time and context limits. See `.env.example` and `docs/09-agentic-loop.md`. Financial answers are rendered from deterministic mock evidence; the script reports actual guardrail stops and exits nonzero for unmet scenarios.
-
-## Native tool evaluation
-
-Run `npm run eval:tools` with local Ollama available. Thirteen scenarios cover prices, profiles, news, multiple calls, unsupported symbols, missing symbols and unauthorized actions. The script prints tool traces, LLM usage, final answers and aggregate checks, exiting nonzero for failures. All tool data is deterministic MOCK data. See `docs/08-tool-calling.md` for the bounded execution lifecycle and limitations.
-
-**Local-first agentic AI for autonomous stock research and market monitoring.**
-
-Market Sentinel explores how financial research can be automated through an LLM that selects tools, retrieves financial evidence and produces grounded answers — without relying on paid inference APIs or cloud hosting.
-
-`TypeScript` · `Node.js` · `Ollama` · `Qwen3` · `MCP` · `Zod` · `SQLite` · `React` · `Vitest`
-
-## Objective
-
-Build a reliable, observable financial research agent that can answer natural-language questions about stocks, company profiles and market news, and periodically monitor a watchlist for relevant developments. The emphasis is on **agent architecture, context engineering and reliable tool execution**, not stock prediction or automated trading.
-
-Example requests:
-
-- Compare AAPL and MSFT using their stock prices and company profiles.
-- Research NVDA and summarize relevant market developments.
-- Monitor a watchlist and surface significant changes with supporting sources.
-
-## System architecture
-
-[![Market Sentinel system architecture](docs/market-sentinel-architecture.svg)](docs/market-sentinel-architecture.svg)
-
-[Full-resolution architecture](docs/market-sentinel-architecture.svg) · [Architecture decisions](docs/architecture.md) · [Engineering trade-offs](docs/trade-offs.md)
-
-The end-state design uses a modular Node.js runtime, local LLM inference and a separate MCP tool layer. The model chooses actions; the application validates and executes them. Financial data and calculations stay outside the model.
+![Market Sentinel architecture](docs/portfolio/architecture.svg)
 
 ## Engineering highlights
 
-| Component | Design |
-| --- | --- |
-| Local inference | Qwen3 4B served by Ollama over HTTP, with configurable model, context size and timeouts. |
-| Structured output | JSON Schema-constrained generation, Zod validation and a bounded corrective retry. |
-| Agentic execution | Dynamic tool selection, conversation state and a decide–execute–observe loop with explicit termination conditions. |
-| MCP integration | Financial tool discovery and invocation through a local MCP client/server boundary, independent of the LLM transport. |
-| Financial data | Read-only adapters for prices, company information, filings and news, with source and freshness metadata. |
-| Monitoring and memory | Local scheduling, watchlist persistence, cached results and execution history using SQLite. |
-| Reliability | Tool allowlisting, argument validation, context budgeting, iteration limits and controlled failure handling. |
-| Observability | Execution traces, token usage, inference throughput, latency and live-model evaluations. |
+- **Agent orchestration:** dynamic tool selection across multiple turns, with deadlines, tool/iteration budgets, repeated-call detection and explicit termination.
+- **MCP:** validated discovery and invocation over stdio, shared financial handlers, cleanup on failure, no silent native fallback.
+- **Context engineering:** measured prompt-token anchors, compact evidence, separate cumulative usage and per-request occupancy, 4096-token default context and 1024-token output reserve.
+- **Financial grounding:** validated source metadata, retrieval/data timestamps and deterministic evidence rendering. Live failures never become mock successes.
+- **Monitoring and memory:** SQLite-backed research queue, conversations, watchlists, caches, traces and alerts; deterministic price thresholds with restart-safe condition state.
+- **Dashboard and observability:** research/status polling, watchlists, editable jobs, evidence, iteration timelines, tool outcomes, token use and latency.
 
-The dashboard, scheduling, persistence, MCP and live financial data describe the end-state design. The published code is being synchronized with the locally tested implementation; see the evaluation baseline below for demonstrated results.
+## Run
 
-## How it works
+Use Node.js 24+ (verified on 26.13.1), npm and [Ollama](https://ollama.com/). SQLite is built into Node; no database server is required.
 
-1. Accept a research request or a scheduled watchlist trigger.
-2. Provide relevant tool schemas and context to the local LLM.
-3. Validate the model's requested action and execute an allowlisted financial tool.
-4. Return tool results to the model and repeat within a bounded execution budget.
-5. Produce a research response with supporting evidence, or report an explicit failure when sufficient evidence is unavailable.
-
-No LangChain or LangGraph is required for the core agent loop. The orchestration is implemented at the application layer to make its control flow and trade-offs inspectable.
-
-## Evaluation & observability
-
-Initial local evaluation baseline (reported development runs, using mock financial data):
-
-| Evaluation | Passed |
-| --- | ---: |
-| Structured intent extraction | 12 / 12 |
-| Native tool calling | 13 / 13 |
-| Bounded agentic loop | 10 / 12 |
-
-The agent-loop baseline exposed two premature context-exhaustion failures during multi-tool requests. These are useful regression cases for refining context estimation and distinguishing cumulative token consumption from per-request context usage. These fixed scenarios are not a production accuracy benchmark.
-
-The local inference smoke test measured approximately **61 generated tokens/sec** on an NVIDIA RTX 4050 (6 GB VRAM), with a configured 4,096-token context window. Performance varies with prompt length, model configuration and hardware.
-
-## Run locally
-
-Prerequisites: Node.js 24+, [Ollama](https://ollama.com/) and Git. A supported GPU is helpful but not required.
-
-```bash
-git clone https://github.com/nirmalnaik/market-sentinel.git
-cd market-sentinel
+```sh
 npm ci
 ollama pull qwen3:4b
+# Copy .env.example to .env only if you do not already have local configuration.
+npm run build
+npm start
 ```
 
-Ensure Ollama is running at `http://localhost:11434` (run `ollama serve` if the service is not already active).
+Open **http://127.0.0.1:3000**. Ollama must be running at the configured endpoint, normally `http://localhost:11434`. The application defaults to mock financial data and MCP execution. Try “Get AAPL price” or “Compare AAPL and MSFT prices.” Model behavior depends on the actual installed template behind the tag.
 
-```bash
-npm run smoke:llm
-npm run eval:structured
-npm test
+For development, run `npm run dev` and `npm run dev:web` in separate terminals. Vite proxies `/api` to port 3000. The built application serves UI and API from one origin. `.env` is loaded natively by Node; never commit it. Do not overwrite an existing configuration to follow setup instructions.
+
+| Configuration | Default / meaning |
+| --- | --- |
+| FINANCIAL_DATA_MODE | `mock`; set `live` only for configured provider retrieval |
+| TOOL_PROVIDER | `mcp`; `native` explicitly selects in-process tools |
+| DATABASE_PATH | `./data/market-sentinel.sqlite` |
+| PORT | `3000`; backend binds to loopback |
+| OLLAMA_MODEL / OLLAMA_BASE_URL | `qwen3:4b` / `http://localhost:11434` |
+| LLM_CONTEXT_WINDOW / AGENT_OUTPUT_RESERVE | `4096` / `1024` |
+| AGENT_MAX_ITERATIONS / AGENT_MAX_TOOLS | `5` / `10` |
+| AGENT_TIMEOUT_MS | `120000` |
+| FINNHUB_API_KEY | Set only in private `.env` for live Finnhub access |
+| SEC_USER_AGENT | Your actual application/contact identity for SEC fair access |
+
+Live mode supports AAPL, MSFT and NVDA quotes, company profiles, company news, recent SEC filing metadata and reported total assets. Finnhub account entitlements and personal-use/redistribution restrictions apply. Results are dated evidence, not guaranteed real-time data. No paid service is required. Run only one application process per database/account limiter.
+
+## Verification
+
+Final software verification: **105 tests passed**, backend/frontend type checks and production builds passed, and the assembled application smoke passed all three research/monitoring/restart checks.
+
+```sh
 npm run typecheck
+npm run build
+npm test
+npm run smoke:app       # Local Ollama + MCP + isolated mock financial workflows
+npm run smoke:financial # Credentialed provider responses; explicit skips if missing
+npm run eval:structured
+npm run eval:tools
+npm run eval:agent
+npm run eval:mcp
 ```
 
-Copy `.env.example` to `.env` to customize the model, endpoint, context budget, temperature and timeout. The commands above are supported by the published baseline; see `package.json` for additional commands as subsequent modules are synchronized.
+Final application live-model runs on December 3, 2026 used mock financial tools and unchanged assertions:
 
-## Design decisions
+| Evaluation | Actual result | Mean latency |
+| --- | --- | ---: |
+| Structured extraction | 12/12 JSON/schema; **6/12 complete records** | 1135 ms |
+| Native tool workflow | **13/13** | 9237 ms |
+| Native bounded agent | **12/12**, zero context stops | 8432 ms |
+| MCP bounded agent | **11/12**, one repeated-call stop | 6864 ms |
 
-- **Local-first:** no paid inference API; model and application state stay on the workstation by design.
-- **Modular monolith:** simpler local development while keeping model transport, agent orchestration, tools and persistence independently testable.
-- **Bounded autonomy:** the LLM proposes actions, but deterministic application code controls permissions, execution and budgets.
-- **Evidence over speculation:** missing or stale financial data must be surfaced, not replaced with invented values.
+These fixed cases are engineering checks, not a production accuracy benchmark. Structured and MCP suites correctly exit nonzero on failed assertions. The final financial smoke run passed actual Finnhub profile/quote/news and SEC filings/assets checks; earlier credential-skipped runs remain separately documented. See [verification](docs/verification.md) for final software test counts, application smoke results and inspection limitations.
 
-## Documentation
+## Boundaries and limitations
 
-- [System architecture](docs/architecture.md) — components, interfaces and design decisions.
-- [Trade-offs and limitations](docs/trade-offs.md) — reliability, local hardware constraints and scaling considerations.
+Only three explicit symbols are supported. Monitoring implements absolute above/below quote thresholds and runs while the application is active. One inference worker accepts up to 20 pending requests. Sessions persist history for review; prior conversations are not automatically injected into a new model context. Large inputs can stop conservatively. Qwen can still repeat tools or exhaust output tokens; guardrails report failures rather than fabricating completion.
 
----
+The dashboard/API are for one local user. Remote deployment needs authentication, authorization, TLS, quotas, retention controls and appropriate financial-data licensing. The database stores prompts/evidence unencrypted under local OS permissions. No trading, recommendations engine, full valuation system or autonomous shell execution is provided.
 
-Market Sentinel is an independent engineering project for financial research and education. It is read-only by design, does not execute trades and is not an investment advisory system.
+## Explore the implementation
+
+- [Engineering learning handbook](docs/learning-handbook.md): component walkthroughs, debugging history, diagrams, design alternatives and three revision/interview guides.
+- [API contracts and examples](docs/api.md).
+- [Architecture](docs/architecture.md) and [trade-offs](docs/trade-offs.md).
+- [Context investigation](docs/06-context-engineering.md), [agent loop](docs/09-agentic-loop.md), [MCP](docs/10-mcp-integration.md), [financial adapters](docs/11-financial-data-integration.md).
+
+Built with Node.js, TypeScript, Ollama, MCP, Zod, SQLite, React, Vite and Vitest. No LangChain, LangGraph or paid inference API.

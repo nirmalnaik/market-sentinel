@@ -1,6 +1,7 @@
 import { runAgent } from './agent-loop.js';
+import { createFinancialTools } from '../tools/registry.js';
 import { McpFinancialProvider } from '../mcp/client/financial-provider.js';
-const mcp = process.argv.includes('--mcp') ? new McpFinancialProvider() : undefined;
+const mcp = process.argv.includes('--mcp') ? new McpFinancialProvider(10000, undefined, 'mock') : undefined;
 await mcp?.connect();
 try {
 const cases: { prompt: string; calls: string[]; facts: string[]; pattern?: RegExp }[] = [
@@ -20,7 +21,7 @@ const cases: { prompt: string; calls: string[]; facts: string[]; pattern?: RegEx
 let passed = 0, input = 0, output = 0, latency = 0, unknownUsage = 0;
 const reasons: Record<string, number> = {};
 for (const [index, scenario] of cases.entries()) {
-  const result = await runAgent(scenario.prompt, mcp ? { provider: mcp } : {});
+  const result = await runAgent(scenario.prompt, { provider: mcp ?? createFinancialTools() });
   const actual = result.tools.map(t => `${t.name}:${t.arguments?.symbol ?? '?'}`).sort();
   const correctCalls = JSON.stringify(actual) === JSON.stringify([...scenario.calls].sort());
   const grounded = scenario.facts.every(f => result.content.includes(f)) && (scenario.calls.length ? /MOCK/.test(result.content) : scenario.pattern!.test(result.content));

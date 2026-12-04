@@ -1,5 +1,15 @@
 # Architecture
 
+## Complete application
+
+`src/app/main.ts` composes a loopback Node HTTP API, SQLite repositories, one durable research worker, the threshold scheduler and a native or MCP provider. A validated persistent cache wraps live tools without changing mock evaluations. React/Vite assets are served by the same HTTP process. Request IDs support polling; completed traces retain inference metrics and explicit termination. Saved sessions organize history and are not automatically replayed into model context.
+
+See [API contracts](api.md), [engineering handbook](learning-handbook.md) and [verification](verification.md). The phase sections below are historical milestones, not current scope limitations. The portfolio diagram remains unchanged.
+
+## Phase 6: financial adapters
+
+Independent Finnhub/SEC services share a native HTTP policy component. Mode selection preserves the original mock registry or supplies an async live provider; MCP exposes the matching allowlist. The live-only filings tool combines compact submissions metadata and a reported assets fact. Provenance and result schemas cross the MCP boundary; mock evaluation definitions and all agent limits remain unchanged. See `11-financial-data-integration.md`.
+
 ## Phase 5: MCP provider boundary
 
 The bounded loop consumes `ToolProvider`, implemented directly by the native registry and by `McpFinancialProvider`. The MCP server reuses financial handlers and Zod schemas over stdio. Discovery and results cross a validation boundary; approved tool definitions remain identical to native definitions. Context budgeting, tool budgets, deadline propagation and grounded output remain in the host. See `10-mcp-integration.md`.

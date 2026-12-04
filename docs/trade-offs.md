@@ -1,5 +1,15 @@
 # Trade-offs
 
+## Complete application
+
+Built-in synchronous SQLite avoids an extra native dependency but is intended for a single local host process and modest write volume. Durable queued requests resume after restart; interrupted inference is marked explicitly rather than automatically replayed. One inference worker and a 20-request admission cap bound local pressure. Scheduling uses persisted condition transitions and coalesces missed intervals, favoring safety over exact wall-clock cadence.
+
+The dashboard uses polling rather than streaming, and displays recent-record metrics rather than claiming lifetime aggregates. Conversation persistence is not automatic cross-request LLM memory. Localhost host/origin checks do not provide multi-user authentication. Public hosting needs authorization, quotas, TLS, retention and data-license review. Browser visual inspection was unavailable in the implementation session; DOM and HTTP checks are recorded separately. See `learning-handbook.md` for current alternatives and `verification.md` for actual results. Older phase-specific limitations below retain their historical context.
+
+## Live financial sources
+
+Personal-use Finnhub endpoints and public SEC JSON avoid paid services but have quotas, licensing restrictions and availability limits. Local TTL caching reduces requests without serving expired fallback data. Rate controls are per process, not account-wide across multiple applications. Mock evaluation and credentialed HTTP verification are separate; unavailable credentials are reported as skips. See `11-financial-data-integration.md` for the intentionally limited fundamentals coverage and actual evidence.
+
 ## MCP transport
 
 Stdio decouples the host and financial tools at the cost of process startup, protocol validation and round-trip overhead. Fixed allowlisting favors safety and evaluation parity over arbitrary dynamic extensions. No native fallback is permitted. The official v1 SDK 1.32.2 was chosen after installed API verification; upstream split v2 is an eventual migration consideration. See `10-mcp-integration.md` for measured results and failure semantics.

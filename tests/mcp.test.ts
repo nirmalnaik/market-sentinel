@@ -3,6 +3,7 @@ import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { McpFinancialProvider, validateDiscovery } from '../src/mcp/client/financial-provider.js';
 import { createFinancialTools } from '../src/tools/registry.js';
 import { runAgent } from '../src/agents/agent-loop.js';
+import { fileURLToPath } from 'node:url';
 
 afterEach(() => vi.restoreAllMocks());
 test('stdio lifecycle discovers and executes identical mock results, then cleans up', async () => {
@@ -95,4 +96,13 @@ test('failed discovery closes an initialized child', async () => {
   const provider = new McpFinancialProvider();
   await expect(provider.connect()).rejects.toThrow('MCP connection or discovery failed');
   expect(provider.pid).toBeNull(); expect(provider.telemetry.connectionFailures).toBeGreaterThan(0);
+}, 10000);
+
+test('live MCP discovers four tools and returns explicit credential failure without fallback', async () => {
+  const provider = new McpFinancialProvider(10000, { command: process.execPath, args: ['--import', 'tsx', fileURLToPath(new URL('../src/mcp/server/main.ts', import.meta.url))], env: { FINANCIAL_DATA_MODE: 'live', FINNHUB_API_KEY: '', SEC_USER_AGENT: '' }, stderr: 'pipe' }, 'live');
+  try {
+    await provider.connect(); expect(provider.definitions()).toHaveLength(4);
+    const result = await provider.execute('get_stock_price', { symbol: 'AAPL' });
+    expect(result.status).toBe('handler_error'); expect(result.result.mock).toBe(false); expect(result.result).not.toHaveProperty('price');
+  } finally { await provider.close(); }
 }, 10000);

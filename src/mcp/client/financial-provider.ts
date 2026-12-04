@@ -1,5 +1,6 @@
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
-import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js';
+import { StdioClientTransport, getDefaultEnvironment } from '@modelcontextprotocol/sdk/client/stdio.js';
+import { financialMode, liveDefinitions, liveResultSchemas, liveErrorSchema } from '../../services/financial-data.js';
 import type { StdioServerParameters } from '@modelcontextprotocol/sdk/client/stdio.js';
 import { fileURLToPath } from 'node:url';
 import { z } from 'zod';
@@ -13,8 +14,8 @@ function canonical(value: unknown): string {
   if (value && typeof value === 'object') return '{' + Object.entries(value).filter(([k]) => k !== '$schema').sort(([a], [b]) => a.localeCompare(b)).map(([k, v]) => JSON.stringify(k) + ':' + canonical(v)).join(',') + '}';
   return JSON.stringify(value) ?? '';
 }
-export function validateDiscovery(tools: { name: string; inputSchema: unknown }[]): ToolDefinition[] {
-  const trusted = createFinancialTools().definitions();
+export function validateDiscovery(tools: { name: string; inputSchema: unknown }[], mode: 'mock' | 'live' = 'mock'): ToolDefinition[] {
+  const trusted = mode === 'live' ? liveDefinitions() : createFinancialTools().definitions();
   if (tools.length !== trusted.length || new Set(tools.map(t => t.name)).size !== tools.length) throw new Error('Invalid MCP discovery');
   for (const remote of tools) {
     const local = trusted.find(t => t.function.name === remote.name);
@@ -37,10 +38,11 @@ export class McpFinancialProvider implements ToolProvider {
   private connected = false;
   readonly telemetry = { startupLatencyMs: 0, discoveryLatencyMs: 0, connectionFailures: 0, disconnected: false };
 
-  constructor(private readonly timeoutMs = 10000, server?: StdioServerParameters) {
+  constructor(private readonly timeoutMs = 10000, server?: StdioServerParameters, readonly mode: 'mock' | 'live' = financialMode()) {
     if (!Number.isSafeInteger(timeoutMs) || timeoutMs <= 0) throw new Error('Invalid MCP timeout');
     const source = import.meta.url.endsWith('.ts');
-    this.transport = new StdioClientTransport(server ?? { command: process.execPath, args: [...(source ? ['--import', 'tsx'] : []), fileURLToPath(new URL(source ? '../server/main.ts' : '../server/main.js', import.meta.url))], stderr: 'pipe', maxBufferSize: 1048576 });
+    const env = { ...getDefaultEnvironment(), FINANCIAL_DATA_MODE: mode, ...(mode === 'live' ? { FINNHUB_API_KEY: process.env.FINNHUB_API_KEY ?? '', SEC_USER_AGENT: process.env.SEC_USER_AGENT ?? '' } : {}) };
+    this.transport = new StdioClientTransport(server ?? { command: process.execPath, env, args: [...(source ? ['--import', 'tsx'] : []), fileURLToPath(new URL(source ? '../server/main.ts' : '../server/main.js', import.meta.url))], stderr: 'pipe', maxBufferSize: 1048576 });
     this.transport.stderr?.on('data', () => { /* Drain diagnostics without logging untrusted text. */ });
     this.client.onclose = () => { this.connected = false; this.telemetry.disconnected = true; };
     this.client.onerror = () => { this.telemetry.connectionFailures++; };
@@ -53,7 +55,7 @@ export class McpFinancialProvider implements ToolProvider {
       const discoveryStart = performance.now();
       const result = await this.client.listTools({}, { timeout: this.timeoutMs });
       if (result.nextCursor) throw new Error('Unexpected paginated discovery');
-      this.tools = validateDiscovery(result.tools);
+      this.tools = validateDiscovery(result.tools, this.mode);
       this.telemetry.discoveryLatencyMs = performance.now() - discoveryStart;
       this.connected = true;
     } catch {
@@ -67,15 +69,18 @@ export class McpFinancialProvider implements ToolProvider {
     const start = performance.now();
     const allowed = this.tools.some(t => t.function.name === name);
     const args = argsSchema.safeParse(input);
-    const outcome = (status: ToolExecution['status'], result: Record<string, unknown> = { mock: true, error: status }): ToolExecution => ({ name, arguments: allowed && args.success ? args.data : null, status, result, latencyMs: performance.now() - start });
+    const outcome = (status: ToolExecution['status'], result: Record<string, unknown> = { mock: this.mode === 'mock', error: status }): ToolExecution => ({ name, arguments: allowed && args.success ? args.data : null, status, result, latencyMs: performance.now() - start });
     if (!allowed) return outcome('unknown_tool');
     if (!args.success) return outcome('invalid_arguments');
     if (!this.connected) return outcome('connection_error');
     if (signal?.aborted) return outcome('timeout');
     try {
       const response = await this.client.callTool({ name, arguments: args.data }, undefined, { timeout: this.timeoutMs, ...(signal ? { signal } : {}) });
-      if (response.isError) return outcome('handler_error');
-      const parsed = resultSchemas.get(name)!.safeParse(response.structuredContent);
+      if (response.isError) {
+        const safe = this.mode === 'live' ? liveErrorSchema.safeParse(response.structuredContent) : null;
+        return safe?.success ? outcome('handler_error', safe.data) : outcome('handler_error');
+      }
+      const parsed = (this.mode === 'live' ? liveResultSchemas : resultSchemas).get(name)!.safeParse(response.structuredContent);
       if (!parsed.success || parsed.data.symbol !== args.data.symbol) return outcome('invalid_result');
       return outcome('success', parsed.data);
     } catch (error) {
