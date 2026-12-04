@@ -1,8 +1,8 @@
 {
   "name": "market-sentinel",
   "version": "1.0.0",
-  "description": "",
-  "main": "dist/index.js",
+  "description": "Autonomous financial research and market intelligence agent",
+  "main": "dist/app/main.js",
   "scripts": {
     "dev": "node --env-file-if-exists=.env --import tsx --watch src/app/main.ts",
     "dev:web": "vite web --config web/vite.config.ts",
@@ -42,5 +42,6 @@
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
     "zod": "^4.6.7"
-  }
+  },
+  "private": true
 }

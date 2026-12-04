@@ -30,3 +30,7 @@ Thumbs.db
 *.sqlite.lock
 *.db.lock
 data/
+
+# Private development notes
+/.private/
+/AGENTS.md
